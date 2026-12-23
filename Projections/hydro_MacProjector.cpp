@@ -176,7 +176,6 @@ void MacProjector::initProjector (
         {
             m_abeclap->setInterpBndryHalfWidth(1);
         }
-        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(a_overset_mask.empty(), "mlhypre does not support overset mask yet");
     }
 #endif
 
@@ -477,6 +476,20 @@ MacProjector::project_doit (Real reltol, Real atol)
                 m_hypremlabeclap->setIsSingular(m_linop->isSingular(0));
                 m_hypremlabeclap->setReuseSolverSetup(m_mlhypre_reuse_setup);
                 m_hypremlabeclap->setThrowException(m_throw_exception);
+                {
+                    // DEBUG overset prototype: the operator's masks (null
+                    // without overset); phi must be zero in masked cells
+                    MLCellABecLap const* cell_linop = m_poisson
+                        ? static_cast<MLCellABecLap const*>(m_poisson.get())
+                        : static_cast<MLCellABecLap const*>(m_abeclap.get());
+                    if (cell_linop && cell_linop->getOversetMask(0,0)) {
+                        Vector<iMultiFab const*> osm(nlevs);
+                        for (int ilev = 0; ilev < nlevs; ++ilev) {
+                            osm[ilev] = cell_linop->getOversetMask(ilev,0);
+                        }
+                        m_hypremlabeclap->setOversetMask(osm);
+                    }
+                }
                 m_hypre_needs_setup = true;
             }
             if (m_hypre_needs_setup) {
@@ -813,7 +826,6 @@ void MacProjector::initProjector (Vector<BoxArray> const& a_grids,
 #ifdef AMREX_USE_HYPRE
     if (m_use_mlhypre) {
         m_poisson->setInterpBndryHalfWidth(1);
-        AMREX_ALWAYS_ASSERT_WITH_MESSAGE(a_overset_mask.empty(), "mlhypre does not support overset mask yet");
     }
 #endif
 
